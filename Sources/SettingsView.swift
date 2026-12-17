@@ -3,6 +3,7 @@ import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject var bike: BikeController
+    @EnvironmentObject var tracker: RideTracker
     @Environment(\.dismiss) private var dismiss
     @State private var confirmForget = false
 
@@ -38,6 +39,17 @@ struct SettingsView: View {
                     Text("Shifting")
                 } footer: {
                     Text("Automatic uses the KICKR's built-in Zwift shifting when it has it, and power targets otherwise. On the Click, + and Y shift harder; B and – shift easier.")
+                }
+
+                Section {
+                    VStack(alignment: .leading) {
+                        Text("Hill difficulty: \(Int((tracker.hillDifficulty * 100).rounded()))%")
+                        Slider(value: $tracker.hillDifficulty, in: 0.25...1, step: 0.05)
+                    }
+                } header: {
+                    Text("Routes")
+                } footer: {
+                    Text("How much of a route's real steepness you feel, like Zwift's trainer difficulty. At 50% an 8% climb feels like 4%. Speed and distance still use the real grade.")
                 }
 
                 Section("Devices") {

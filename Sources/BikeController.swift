@@ -73,9 +73,13 @@ final class BikeController: NSObject, ObservableObject {
     @Published private(set) var gearIndex: Int {
         didSet { defaults.set(gearIndex, forKey: Keys.gear) }
     }
+    /// Grade set by hand for a free ride.
     @Published var grade: Double = 0 {
-        didSet { if grade != oldValue { applyGrade() } }
+        didSet { if grade != oldValue && routeGrade == nil { applyGrade() } }
     }
+    /// Grade a route is asking for (already scaled by hill difficulty); nil on a free ride.
+    @Published private(set) var routeGrade: Double?
+    var effectiveGrade: Double { routeGrade ?? grade }
     @Published var riderKg: Double {
         didSet { defaults.set(riderKg, forKey: Keys.riderKg); applyPhysical() }
     }
@@ -93,8 +97,8 @@ final class BikeController: NSObject, ObservableObject {
     var gearCount: Int { ZwiftHub.gearRatios.count }
     var gearRatio: Double { Double(ZwiftHub.gearRatios[gearIndex]) / 10000 }
 
-    /// Virtual speed from cadence and the virtual gear (700x25c wheel, 2.105 m).
-    var speedMetersPerSecond: Double { Double(cadence) / 60 * gearRatio * 2.105 }
+    /// Speed from cadence and the virtual gear (700x25c wheel, 2.105 m); used for power targets.
+    private var cadenceSpeed: Double { Double(cadence) / 60 * gearRatio * 2.105 }
 
     // MARK: Private state
 
@@ -160,6 +164,14 @@ final class BikeController: NSObject, ObservableObject {
         guard next != gearIndex else { return }
         gearIndex = next
         applyGear()
+    }
+
+    /// Called by the ride tracker as you move along a route. Pass nil to go back to the hand-set grade.
+    func setRouteGrade(_ value: Double?) {
+        let rounded = value.map { ($0 * 10).rounded() / 10 }
+        guard rounded != routeGrade else { return }
+        routeGrade = rounded
+        applyGrade()
     }
 
     func startScan() {
@@ -297,10 +309,10 @@ final class BikeController: NSObject, ObservableObject {
             addLog("Using the trainer's built-in Zwift shifting")
             enqueue(ZwiftHub.rideOn, to: rx)
             enqueue(ZwiftHub.infoRequest, to: rx)
-            enqueue(ZwiftHub.fullSimulation(gradePercent: grade), to: rx)
+            enqueue(ZwiftHub.fullSimulation(gradePercent: effectiveGrade), to: rx)
             enqueue(ZwiftHub.physical(ratioX10000: ZwiftHub.gearRatios[gearIndex], bikeKg: bikeKg, riderKg: riderKg), to: rx)
             // The trainer ignores gear commands until it has had an incline command.
-            enqueue(ZwiftHub.incline(gradePercent: grade), to: rx, tag: "incline")
+            enqueue(ZwiftHub.incline(gradePercent: effectiveGrade), to: rx, tag: "incline")
             applyGear()
         } else if let cp = ftmsControlPoint {
             if wantZwift { addLog("Trainer has no Zwift shifting service; using power targets instead") }
@@ -331,7 +343,7 @@ final class BikeController: NSObject, ObservableObject {
     private func applyGrade() {
         switch activeMode {
         case .zwift:
-            enqueue(ZwiftHub.incline(gradePercent: grade), to: zwiftSyncRx, tag: "incline")
+            enqueue(ZwiftHub.incline(gradePercent: effectiveGrade), to: zwiftSyncRx, tag: "incline")
         case .erg:
             updateErgTarget(force: true)
         case .none:
@@ -354,9 +366,9 @@ final class BikeController: NSObject, ObservableObject {
     /// Power a rider would need at this cadence, virtual gear and grade (used when the trainer can't shift itself).
     private func ergTarget() -> Int {
         guard cadence >= 20 else { return 50 }
-        let v = speedMetersPerSecond
+        let v = cadenceSpeed
         let mass = riderKg + bikeKg
-        let theta = atan(grade / 100)
+        let theta = atan(effectiveGrade / 100)
         let climbAndRoll = mass * 9.81 * (sin(theta) + 0.004 * cos(theta))
         let aero = 0.5 * 1.225 * 0.32 * v * v
         let watts = v * (climbAndRoll + aero)
@@ -433,6 +445,7 @@ final class BikeController: NSObject, ObservableObject {
     /// Runs every second in the foreground, and on every trainer update in the background.
     private func tick() {
         let now = Date()
+        RideTracker.shared.update(power: power, cadence: cadence, now: now)
         for state in controllerStates.values where state.kind.needsKeepAlive && state.peripheral.state == .connected {
             if let sent = state.resetSentAt {
                 if now.timeIntervalSince(sent) > 15 {

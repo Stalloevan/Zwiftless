@@ -3,6 +3,8 @@ import CoreBluetooth
 
 struct ContentView: View {
     @EnvironmentObject var bike: BikeController
+    @EnvironmentObject var tracker: RideTracker
+    @EnvironmentObject var store: RideStore
     @State private var showSettings = false
 
     var body: some View {
@@ -12,7 +14,7 @@ struct ContentView: View {
                     StatusCard()
                     GearCard()
                     StatsRow()
-                    TerrainCard()
+                    RideCard()
                     Text("Zwiftless keeps shifting while you watch videos in other apps. Just don't swipe it away in the app switcher.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -24,6 +26,14 @@ struct ContentView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Zwiftless")
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    NavigationLink {
+                        HistoryView()
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath")
+                    }
+                    .accessibilityLabel("Ride history")
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showSettings = true
@@ -34,7 +44,10 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $showSettings) {
-                SettingsView().environmentObject(bike)
+                SettingsView()
+                    .environmentObject(bike)
+                    .environmentObject(tracker)
+                    .environmentObject(store)
             }
         }
     }
@@ -161,18 +174,14 @@ private struct GearCard: View {
 
 private struct StatsRow: View {
     @EnvironmentObject var bike: BikeController
+    @EnvironmentObject var tracker: RideTracker
 
     var body: some View {
         HStack(spacing: 12) {
             stat("\(bike.power)", "watts")
             stat("\(bike.cadence)", "rpm")
-            stat(speedText, bike.useMetric ? "km/h" : "mph")
+            stat(Fmt.speedValue(tracker.speed, metric: bike.useMetric), Fmt.speedUnit(metric: bike.useMetric))
         }
-    }
-
-    private var speedText: String {
-        let factor = bike.useMetric ? 3.6 : 2.23694
-        return String(format: "%.1f", bike.speedMetersPerSecond * factor)
     }
 
     private func stat(_ value: String, _ unit: String) -> some View {
@@ -183,23 +192,5 @@ private struct StatsRow: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-private struct TerrainCard: View {
-    @EnvironmentObject var bike: BikeController
-
-    var body: some View {
-        Card {
-            Stepper(value: $bike.grade, in: -5...15, step: 0.5) {
-                VStack(alignment: .leading) {
-                    Text("Terrain").font(.headline)
-                    Text(bike.grade == 0 ? "Flat road" : String(format: "%+.1f%% grade", bike.grade))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            }
-        }
     }
 }
