@@ -1,0 +1,35 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+      - run: brew install xcodegen && xcodegen generate
+      - run: |
+          xcodebuild -project Zwiftless.xcodeproj -scheme Zwiftless -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            MARKETING_VERSION="${{ steps.ver.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Zwiftless.app Payload/
+          zip -r "Zwiftless-v${{ steps.ver.outputs.version }}.ipa" Payload
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.ver.outputs.version }}" "Zwiftless-v${{ steps.ver.outputs.version }}.ipa" \
+            --title "Zwiftless v${{ steps.ver.outputs.version }}" --target "${{ github.sha }}" \
+            --notes "Unsigned build. Sign it with your usual tool before installing."
