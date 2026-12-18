@@ -24,6 +24,9 @@ Controls on the Click: **+** and **Y** shift harder; **B** and **–** shift eas
 - Speed comes from your power, weight and the grade (a simple road model, like a game), not from the flywheel.
 - Finished rides are kept in **Ride history** (clock button), with power and elevation charts. A ride in progress is saved every minute, so it survives the app being closed.
 
+### Live Activity
+Your gear, power, cadence, speed and ride progress (route bar, grade, distance left, time) show on the Lock Screen and in the Dynamic Island. iOS only lets an app start a Live Activity while it's on screen, so it starts when the trainer connects or you start a ride with Zwiftless open. After that it keeps updating from the background. Turn it off in Settings.
+
 ### Click v2 notes
 - Zwift locks the **left** puck of the Click v2 to its own app; it may stop sending presses after about a minute. The **right** puck works on its own, and its **+** and **B** buttons are enough to shift both ways.
 - A Click v2 puck sleeps about a minute after it last sent anything. Zwiftless resets it before then and reconnects it if needed. Presses during the 1–2 second reconnect can be missed.

@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject var tracker: RideTracker
     @Environment(\.dismiss) private var dismiss
     @State private var confirmForget = false
+    @AppStorage(LiveActivityManager.enabledKey) private var liveActivity = true
 
     private var weightBinding: Binding<Double> {
         Binding(
@@ -50,6 +51,15 @@ struct SettingsView: View {
                     Text("Routes")
                 } footer: {
                     Text("How much of a route's real steepness you feel, like Zwift's trainer difficulty. At 50% an 8% climb feels like 4%. Speed and distance still use the real grade.")
+                }
+
+                Section {
+                    Toggle("Show on Lock Screen", isOn: $liveActivity)
+                        .onChange(of: liveActivity) { on in LiveActivityManager.shared.setEnabled(on) }
+                } header: {
+                    Text("Live Activity")
+                } footer: {
+                    Text("Shows your gear, power, cadence and ride progress on the Lock Screen and in the Dynamic Island. It starts when the trainer connects while Zwiftless is open.")
                 }
 
                 Section("Devices") {

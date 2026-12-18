@@ -6,6 +6,7 @@ struct ContentView: View {
     @EnvironmentObject var tracker: RideTracker
     @EnvironmentObject var store: RideStore
     @State private var showSettings = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -42,6 +43,10 @@ struct ContentView: View {
                     }
                     .accessibilityLabel("Settings")
                 }
+            }
+            .onChange(of: scenePhase) { phase in
+                // iOS only allows starting a Live Activity while the app is on screen.
+                if phase == .active { LiveActivityManager.shared.refresh(urgent: true) }
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()

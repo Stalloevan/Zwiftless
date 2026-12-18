@@ -2,7 +2,7 @@ name: Zwiftless
 options:
   bundleIdPrefix: com.stalloevan
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "16.2"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -15,7 +15,9 @@ targets:
   Zwiftless:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Shared]
+    dependencies:
+      - target: ZwiftlessWidget
     info:
       path: Info.plist
       properties:
@@ -24,6 +26,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIBackgroundModes: [bluetooth-central]
+        NSSupportsLiveActivities: true
         NSBluetoothAlwaysUsageDescription: Zwiftless connects to your smart trainer and Zwift Click to shift gears.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -34,3 +37,20 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.stalloevan.zwiftless
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  ZwiftlessWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    info:
+      path: Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Zwiftless
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.stalloevan.zwiftless.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES

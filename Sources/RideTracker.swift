@@ -89,14 +89,17 @@ final class RideTracker: ObservableObject {
         autoPaused = false
         state = .riding
         steerTrainer()
+        LiveActivityManager.shared.refresh(urgent: true)
     }
 
     func pause() {
         if state == .riding { state = .paused }
+        LiveActivityManager.shared.refresh(urgent: true)
     }
 
     func resume() {
         if state == .paused { state = .riding }
+        LiveActivityManager.shared.refresh(urgent: true)
     }
 
     /// Ends the ride; saves it unless `save` is false.
@@ -117,6 +120,11 @@ final class RideTracker: ObservableObject {
         autoPaused = false
         routeGrade = route?.grade(at: 0) ?? 0
         bike.setRouteGrade(nil)
+        if bike.trainerConnected {
+            LiveActivityManager.shared.refresh(urgent: true)
+        } else {
+            LiveActivityManager.shared.end()
+        }
     }
 
     // MARK: Updates
