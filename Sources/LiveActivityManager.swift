@@ -2,11 +2,24 @@ import Foundation
 import ActivityKit
 import UIKit
 
+/// When the Live Activity is shown.
+enum LiveActivityMode: String, CaseIterable, Identifiable {
+    case off, ride, connected
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .off: return "Off"
+        case .ride: return "During rides"
+        case .connected: return "Whenever the trainer is connected"
+        }
+    }
+}
+
 /// Keeps a Live Activity (Lock Screen and Dynamic Island) showing gear, power and ride progress.
 /// iOS only lets the app start one while it's on screen; updates also work from the background.
 final class LiveActivityManager {
     static let shared = LiveActivityManager()
-    static let enabledKey = "liveActivityEnabled"
+    static let modeKey = "liveActivityMode"
 
     private typealias Attributes = ZwiftlessActivityAttributes
     private var activity: Activity<Attributes>?
@@ -14,8 +27,12 @@ final class LiveActivityManager {
     private var lastPush = Date.distantPast
     private var lastStartAttempt = Date.distantPast
 
-    private var enabled: Bool {
-        UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+    private var mode: LiveActivityMode {
+        let defaults = UserDefaults.standard
+        if let raw = defaults.string(forKey: Self.modeKey), let mode = LiveActivityMode(rawValue: raw) { return mode }
+        // Version 1.2 had an on/off switch.
+        if defaults.object(forKey: "liveActivityEnabled") as? Bool == false { return .off }
+        return .ride
     }
 
     private init() {
@@ -23,23 +40,32 @@ final class LiveActivityManager {
         activity = Activity<Attributes>.activities.first
     }
 
-    func setEnabled(_ on: Bool) {
-        UserDefaults.standard.set(on, forKey: Self.enabledKey)
-        if on { refresh(urgent: true) } else { end() }
+    func setMode(_ newMode: LiveActivityMode) {
+        UserDefaults.standard.set(newMode.rawValue, forKey: Self.modeKey)
+        refresh(urgent: true)
     }
 
     /// Call on every change; non-urgent updates are sent at most every 2 seconds.
     func refresh(urgent: Bool) {
-        guard enabled else { return }
         let bike = BikeController.shared
         let ride = RideTracker.shared
+        let wanted: Bool
+        switch mode {
+        case .off: wanted = false
+        case .ride: wanted = ride.state != .idle
+        case .connected: wanted = bike.trainerConnected || ride.state != .idle
+        }
+        guard wanted else {
+            end()
+            return
+        }
         let state = makeState(bike: bike, ride: ride)
 
         if let current = activity, current.activityState == .ended || current.activityState == .dismissed {
             activity = nil
         }
         guard let activity else {
-            if bike.trainerConnected || ride.state != .idle { start(state) }
+            start(state)
             return
         }
 

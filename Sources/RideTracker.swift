@@ -120,11 +120,7 @@ final class RideTracker: ObservableObject {
         autoPaused = false
         routeGrade = route?.grade(at: 0) ?? 0
         bike.setRouteGrade(nil)
-        if bike.trainerConnected {
-            LiveActivityManager.shared.refresh(urgent: true)
-        } else {
-            LiveActivityManager.shared.end()
-        }
+        LiveActivityManager.shared.refresh(urgent: true)
     }
 
     // MARK: Updates

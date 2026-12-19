@@ -6,7 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject var tracker: RideTracker
     @Environment(\.dismiss) private var dismiss
     @State private var confirmForget = false
-    @AppStorage(LiveActivityManager.enabledKey) private var liveActivity = true
+    @AppStorage(LiveActivityManager.modeKey) private var liveActivityMode = LiveActivityMode.ride.rawValue
 
     private var weightBinding: Binding<Double> {
         Binding(
@@ -54,12 +54,18 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Show on Lock Screen", isOn: $liveActivity)
-                        .onChange(of: liveActivity) { on in LiveActivityManager.shared.setEnabled(on) }
+                    Picker("Show on Lock Screen", selection: $liveActivityMode) {
+                        ForEach(LiveActivityMode.allCases) { mode in
+                            Text(mode.label).tag(mode.rawValue)
+                        }
+                    }
+                    .onChange(of: liveActivityMode) { raw in
+                        LiveActivityManager.shared.setMode(LiveActivityMode(rawValue: raw) ?? .ride)
+                    }
                 } header: {
                     Text("Live Activity")
                 } footer: {
-                    Text("Shows your gear, power, cadence and ride progress on the Lock Screen and in the Dynamic Island. It starts when the trainer connects while Zwiftless is open.")
+                    Text("Shows your gear, power, cadence and ride progress on the Lock Screen and in the Dynamic Island. By default it appears when you start a ride and goes away when you finish.")
                 }
 
                 Section("Devices") {
