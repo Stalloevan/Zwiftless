@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject var tracker: RideTracker
     @Environment(\.dismiss) private var dismiss
     @State private var confirmForget = false
+    @AppStorage(StatsWindow.autoKey) private var autoFloat = true
     @AppStorage(LiveActivityManager.modeKey) private var liveActivityMode = LiveActivityMode.ride.rawValue
 
     private var weightBinding: Binding<Double> {
@@ -51,6 +52,15 @@ struct SettingsView: View {
                     Text("Routes")
                 } footer: {
                     Text("How much of a route's real steepness you feel, like Zwift's trainer difficulty. At 50% an 8% climb feels like 4%. Speed and distance still use the real grade.")
+                }
+
+                Section {
+                    Toggle("Open when I leave the app", isOn: $autoFloat)
+                        .onChange(of: autoFloat) { _ in StatsWindow.shared.updateAutoStart() }
+                } header: {
+                    Text("Floating stats")
+                } footer: {
+                    Text("During a ride, your stats float over other apps in a small window. Keep your video in its own app, not in picture-in-picture: iOS only shows one floating window at a time.")
                 }
 
                 Section {

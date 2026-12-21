@@ -6,6 +6,7 @@ struct ZwiftlessApp: App {
     @StateObject private var bike = BikeController.shared
     @StateObject private var tracker = RideTracker.shared
     @StateObject private var store = RideStore.shared
+    @StateObject private var floating = StatsWindow.shared
 
     var body: some Scene {
         WindowGroup {
@@ -13,6 +14,7 @@ struct ZwiftlessApp: App {
                 .environmentObject(bike)
                 .environmentObject(tracker)
                 .environmentObject(store)
+                .environmentObject(floating)
         }
     }
 }

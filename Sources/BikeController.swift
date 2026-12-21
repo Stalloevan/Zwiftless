@@ -164,7 +164,7 @@ final class BikeController: NSObject, ObservableObject {
         guard next != gearIndex else { return }
         gearIndex = next
         applyGear()
-        LiveActivityManager.shared.refresh(urgent: true)
+        StatsDisplays.refresh(urgent: true)
     }
 
     /// Called by the ride tracker as you move along a route. Pass nil to go back to the hand-set grade.
@@ -447,7 +447,7 @@ final class BikeController: NSObject, ObservableObject {
     private func tick() {
         let now = Date()
         RideTracker.shared.update(power: power, cadence: cadence, now: now)
-        LiveActivityManager.shared.refresh(urgent: false)
+        StatsDisplays.refresh(urgent: false)
         for state in controllerStates.values where state.kind.needsKeepAlive && state.peripheral.state == .connected {
             if let sent = state.resetSentAt {
                 if now.timeIntervalSince(sent) > 15 {
@@ -513,7 +513,7 @@ extension BikeController: CBCentralManagerDelegate {
             trainerConnected = true
             resetTrainerState()
             addLog("Trainer connected")
-            LiveActivityManager.shared.refresh(urgent: true)
+            StatsDisplays.refresh(urgent: true)
             peripheral.discoverServices([FTMSUUID.service] + ZwiftUUID.services)
         } else if let state = controllerStates[peripheral.identifier] {
             state.lastActivity = Date()
@@ -538,7 +538,7 @@ extension BikeController: CBCentralManagerDelegate {
             trainerConnected = false
             resetTrainerState()
             addLog("Trainer disconnected; will reconnect when it's back")
-            LiveActivityManager.shared.refresh(urgent: true)
+            StatsDisplays.refresh(urgent: true)
             central.connect(peripheral, options: nil)
         } else if let state = controllerStates[peripheral.identifier] {
             state.syncRx = nil

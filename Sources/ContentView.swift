@@ -16,6 +16,7 @@ struct ContentView: View {
                     GearCard()
                     StatsRow()
                     RideCard()
+                    FloatingStatsCard()
                     Text("Zwiftless keeps shifting while you watch videos in other apps. Just don't swipe it away in the app switcher.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -47,6 +48,7 @@ struct ContentView: View {
             .onChange(of: scenePhase) { phase in
                 // iOS only allows starting a Live Activity while the app is on screen.
                 if phase == .active { LiveActivityManager.shared.refresh(urgent: true) }
+                StatsWindow.shared.scenePhaseChanged(phase)
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()

@@ -27,6 +27,9 @@ Controls on the Click: **+** and **Y** shift harder; **B** and **–** shift eas
 ### Live Activity
 Your gear, power, cadence, speed and ride progress (route bar, grade, distance left, time) show on the Lock Screen and in the Dynamic Island. By default it appears when you start a ride and goes away when you finish. In Settings you can choose Off, During rides, or Whenever the trainer is connected. (iOS only lets an app start a Live Activity while it's on screen; after that it keeps updating from the background.)
 
+### Floating stats
+Gear, power, cadence, speed and ride progress in a picture-in-picture window that floats over other apps. During a ride it opens when you leave Zwiftless (there's a Settings switch), or tap **Float**. It closes when you come back. It's silent and uses a mixing audio session, so other apps' video should keep playing. iOS shows only one picture-in-picture window at a time, so the video itself has to stay in its own app.
+
 ### Click v2 notes
 - Zwift locks the **left** puck of the Click v2 to its own app; it may stop sending presses after about a minute. The **right** puck works on its own, and its **+** and **B** buttons are enough to shift both ways.
 - A Click v2 puck sleeps about a minute after it last sent anything. Zwiftless resets it before then and reconnects it if needed. Presses during the 1–2 second reconnect can be missed.

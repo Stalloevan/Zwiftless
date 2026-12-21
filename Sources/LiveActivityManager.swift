@@ -101,7 +101,7 @@ final class LiveActivityManager {
         }
     }
 
-    private func makeState(bike: BikeController, ride: RideTracker) -> Attributes.ContentState {
+    func makeState(bike: BikeController, ride: RideTracker) -> ZwiftlessActivityAttributes.ContentState {
         let metric = bike.useMetric
         let onRoute = ride.state != .idle && ride.route != nil
         var progress: Double?
