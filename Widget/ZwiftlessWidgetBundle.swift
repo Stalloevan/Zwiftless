@@ -12,7 +12,7 @@ struct ZwiftlessWidgetBundle: WidgetBundle {
 private typealias RideState = ZwiftlessActivityAttributes.ContentState
 
 private func gradeText(_ grade: Double) -> String {
-    String(format: "%+.1f%%", grade)
+    Brand.grade(grade)
 }
 
 struct ZwiftlessLiveActivity: Widget {

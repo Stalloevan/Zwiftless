@@ -6,5 +6,7 @@ enum Brand {
     static let deep = Color(red: 0.86, green: 0.20, blue: 0.08)
     static let gradient = LinearGradient(colors: [orange, deep], startPoint: .topLeading, endPoint: .bottomTrailing)
 
-    static func grade(_ percent: Double) -> String { String(format: "%+.1f%%", percent) }
+    static func grade(_ percent: Double) -> String {
+        abs(percent) < 0.05 ? "0.0%" : String(format: "%+.1f%%", percent)
+    }
 }

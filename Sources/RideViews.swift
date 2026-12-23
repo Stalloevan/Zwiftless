@@ -131,12 +131,12 @@ private struct GearCard: View {
                 VStack(spacing: 0) {
                     CardLabel("Gear")
                     Text("\(bike.gearIndex + 1)")
-                        .font(.system(size: 120, weight: .bold, design: .rounded))
+                        .font(.system(size: 150, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(Brand.orange)
                         .lineLimit(1)
                         .minimumScaleFactor(0.3)
-                        .frame(minHeight: 60, idealHeight: 60, maxHeight: 140)
+                        .frame(minHeight: 60, idealHeight: 60, maxHeight: 240)
                         .contentTransition(.numericText())
                         .animation(.easeOut(duration: 0.15), value: bike.gearIndex)
                     Text("of \(bike.gearCount) · ratio \(bike.gearRatio, specifier: "%.2f")")
@@ -160,7 +160,7 @@ private struct GearCard: View {
                 Text(label).font(.caption.weight(.semibold))
             }
             .foregroundStyle(Brand.orange)
-            .frame(minWidth: 84, maxWidth: 84, minHeight: 90, idealHeight: 90, maxHeight: 190)
+            .frame(minWidth: 84, maxWidth: 84, minHeight: 90, idealHeight: 90, maxHeight: 300)
             .background(Brand.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
