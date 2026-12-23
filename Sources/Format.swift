@@ -5,6 +5,15 @@ enum Fmt {
         metric ? String(format: "%.1f km", metres / 1000) : String(format: "%.1f mi", metres / 1609.344)
     }
 
+    /// Short distances ahead, rounded so the number is steady to read.
+    static func ahead(_ metres: Double, metric: Bool) -> String {
+        if metric {
+            return metres < 1000 ? "\(Int((metres / 10).rounded()) * 10) m" : String(format: "%.1f km", metres / 1000)
+        }
+        let feet = metres * 3.28084
+        return feet < 1000 ? "\(Int((feet / 50).rounded()) * 50) ft" : String(format: "%.1f mi", metres / 1609.344)
+    }
+
     static func elevation(_ metres: Double, metric: Bool) -> String {
         metric ? "\(Int(metres.rounded())) m" : "\(Int((metres * 3.28084).rounded())) ft"
     }

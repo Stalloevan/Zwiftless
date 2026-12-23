@@ -25,6 +25,8 @@ enum Physics {
 /// Records the current ride and steers the trainer along the chosen route.
 final class RideTracker: ObservableObject {
     static let shared = RideTracker()
+    /// A hill change this close (metres) is highlighted.
+    static let soonDistance = 100.0
 
     enum State { case idle, riding, paused }
 
@@ -36,6 +38,7 @@ final class RideTracker: ObservableObject {
     @Published private(set) var elevationGain: Double = 0    // metres
     @Published private(set) var energyKJ: Double = 0
     @Published private(set) var routeGrade: Double = 0       // real grade where you are now
+    @Published private(set) var nextChange: GradeChange?     // next clear change of hill on a route
     @Published private(set) var routeComplete = false
     @Published private(set) var autoPaused = false
 
@@ -70,6 +73,7 @@ final class RideTracker: ObservableObject {
         guard state == .idle else { return }
         route = newRoute
         routeGrade = newRoute?.grade(at: 0) ?? 0
+        nextChange = nil
     }
 
     func start() {
@@ -119,6 +123,7 @@ final class RideTracker: ObservableObject {
         routeComplete = false
         autoPaused = false
         routeGrade = route?.grade(at: 0) ?? 0
+        nextChange = nil
         bike.setRouteGrade(nil)
         StatsDisplays.refresh(urgent: true)
     }
@@ -170,10 +175,12 @@ final class RideTracker: ObservableObject {
         if distance >= route.length - 1 {
             routeComplete = true
             routeGrade = 0
+            nextChange = nil
             bike.setRouteGrade(0)
             return
         }
         routeGrade = route.grade(at: distance)
+        nextChange = route.nextGradeChange(after: distance)
         bike.setRouteGrade(min(max(routeGrade * hillDifficulty, -5), 16))
     }
 

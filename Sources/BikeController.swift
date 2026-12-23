@@ -157,6 +157,43 @@ final class BikeController: NSObject, ObservableObject {
         }
     }
 
+    /// Simulator only: pretend a trainer and Click are connected, to check the screens.
+    /// Launch arguments: -demo route|free|idle -tab history|settings
+    var demoMode: Bool {
+        #if targetEnvironment(simulator)
+        return defaults.string(forKey: "demo") != nil
+        #else
+        return false
+        #endif
+    }
+
+    func startDemo() {
+        guard demoMode, let kind = defaults.string(forKey: "demo") else { return }
+        bluetoothState = .poweredOn
+        trainerName = "KICKR CORE 2"
+        trainerConnected = true
+        controllers = [
+            ControllerInfo(id: UUID(), name: "Zwift Click (right)", connected: true, lockedToZwift: false),
+            ControllerInfo(id: UUID(), name: "Zwift Click (left)", connected: true, lockedToZwift: true),
+        ]
+        power = 1048
+        cadence = 104
+        if RideStore.shared.rides.isEmpty {
+            for daysAgo in [0, 2, 5, 12, 40, 200] {
+                let samples = (0..<1800).map { t in
+                    RideSample(t: t, p: 170 + Int(50 * sin(Double(t) / 90)), c: 85, s: 8, d: Double(t) * 8,
+                               e: 100 + 30 * sin(Double(t) / 200), g: 12)
+                }
+                RideStore.shared.save(summary: RideSummary(
+                    id: UUID(), date: Date().addingTimeInterval(Double(-daysAgo) * 86400 - 60), routeName: "Rolling Hills",
+                    duration: 1800, distance: 14400, elevationGain: 180, avgPower: 170, maxPower: 220,
+                    avgCadence: 85, energyKJ: 306), samples: samples)
+            }
+        }
+        RideTracker.shared.select(kind == "free" ? nil : BuiltInRoutes.all.first)
+        if kind != "idle" { RideTracker.shared.start() }
+    }
+
     // MARK: Public actions
 
     func shift(_ direction: Shift) {
@@ -480,6 +517,7 @@ extension BikeController: CBCentralManagerDelegate {
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if demoMode { return }
         bluetoothState = central.state
         if central.state == .poweredOn {
             reconnectKnown()

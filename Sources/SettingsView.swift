@@ -4,7 +4,6 @@ import UIKit
 struct SettingsView: View {
     @EnvironmentObject var bike: BikeController
     @EnvironmentObject var tracker: RideTracker
-    @Environment(\.dismiss) private var dismiss
     @State private var confirmForget = false
     @AppStorage(StatsWindow.autoKey) private var autoFloat = true
     @AppStorage(LiveActivityManager.modeKey) private var liveActivityMode = LiveActivityMode.ride.rawValue
@@ -55,12 +54,12 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Open when I leave the app", isOn: $autoFloat)
+                    Toggle("Open when I leave during a ride", isOn: $autoFloat)
                         .onChange(of: autoFloat) { _ in StatsWindow.shared.updateAutoStart() }
                 } header: {
                     Text("Floating stats")
                 } footer: {
-                    Text("During a ride, your stats float over other apps in a small window. Keep your video in its own app, not in picture-in-picture: iOS only shows one floating window at a time.")
+                    Text("During a ride, your stats float over other apps in a small window. Its back button shifts easier and its forward button shifts harder. Keep your video in its own app, not in picture-in-picture: iOS only shows one floating window at a time.")
                 }
 
                 Section {
@@ -78,10 +77,24 @@ struct SettingsView: View {
                     Text("Shows your gear, power, cadence and ride progress on the Lock Screen and in the Dynamic Island. By default it appears when you start a ride and goes away when you finish.")
                 }
 
-                Section("Devices") {
+                Section {
+                    ForEach(bike.controllers) { controller in
+                        HStack {
+                            Text(controller.name)
+                            Spacer()
+                            Text(controller.connected ? "Connected" : "Asleep")
+                                .foregroundStyle(controller.connected ? AnyShapeStyle(Brand.orange) : AnyShapeStyle(.secondary))
+                        }
+                    }
                     Button("Search for devices") { bike.startScan() }
                         .disabled(bike.isScanning)
                     Button("Forget paired devices", role: .destructive) { confirmForget = true }
+                } header: {
+                    Text("Devices")
+                } footer: {
+                    if bike.controllers.contains(where: \.lockedToZwift) {
+                        Text("Zwift may block the left side of the Click. The right side always works.")
+                    }
                 }
 
                 Section("Troubleshooting") {
@@ -90,11 +103,6 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
             .confirmationDialog("Forget your trainer and Click?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget and search again", role: .destructive) { bike.forgetDevices() }
             } message: {

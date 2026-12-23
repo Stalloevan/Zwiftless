@@ -14,21 +14,24 @@ Zwiftless does that job:
 Controls on the Click: **+** and **Y** shift harder; **B** and **–** shift easier. (Swap them in Settings.)
 
 ### Routes
-- **Built-in courses:** Flat Spin, Rolling Hills, The Big Climb, Mountain Pass and Hill Repeats.
+- **Built-in courses:** 19 made-up routes in four groups: rolling hills, flat, climbs and intervals.
 - **GPX import:** load any course with elevation (Strava, RideWithGPS, Garmin Connect, Komoot) from the Files app.
 - As you ride, the route's grade at your position is sent to the trainer. **Hill difficulty** (Settings, default 50%) scales how steep it feels, like Zwift's trainer difficulty. Speed and distance use the real grade.
-- An elevation profile shows where you are, the current grade and how far is left.
+- An elevation profile shows where you are, the current grade, the next hill change (how steep, how soon) and how far is left.
 
 ### Ride tracking
 - Tap **Start ride**. Zwiftless records time, distance, speed, power, cadence, elevation and calories every second, and auto-pauses when you stop pedaling.
 - Speed comes from your power, weight and the grade (a simple road model, like a game), not from the flywheel.
-- Finished rides are kept in **Ride history** (clock button), with power and elevation charts. A ride in progress is saved every minute, so it survives the app being closed.
+- Finished rides are kept in the **History** tab, with power and elevation charts. A ride in progress is saved every minute, so it survives the app being closed.
 
 ### Live Activity
 Your gear, power, cadence, speed and ride progress (route bar, grade, distance left, time) show on the Lock Screen and in the Dynamic Island. By default it appears when you start a ride and goes away when you finish. In Settings you can choose Off, During rides, or Whenever the trainer is connected. (iOS only lets an app start a Live Activity while it's on screen; after that it keeps updating from the background.)
 
 ### Floating stats
-Gear, power, cadence, speed and ride progress in a picture-in-picture window that floats over other apps. During a ride it opens when you leave Zwiftless (there's a Settings switch), or tap **Float**. It closes when you come back. It's silent and uses a mixing audio session, so other apps' video should keep playing. iOS shows only one picture-in-picture window at a time, so the video itself has to stay in its own app.
+Gear, power, cadence, speed, ride progress and the next hill change in a picture-in-picture window that floats over other apps. The next-hill box turns solid orange within 100 m of the change. During a ride it opens when you leave Zwiftless (there's a Settings switch) and closes when you come back; the button at the top right of the Ride tab opens it any time. Its back and forward buttons shift easier and harder, with no Click needed. It's silent and uses a mixing audio session, so other apps' video should keep playing. iOS shows only one picture-in-picture window at a time, so the video itself has to stay in its own app.
+
+### History
+Averages per ride for the last 7, 30 or 365 days or all time, plus every ride with its charts.
 
 ### Click v2 notes
 - Zwift locks the **left** puck of the Click v2 to its own app; it may stop sending presses after about a minute. The **right** puck works on its own, and its **+** and **B** buttons are enough to shift both ways.
@@ -40,6 +43,8 @@ The app uses iOS's `bluetooth-central` background mode and Bluetooth state resto
 ## Building
 
 A change to `VERSION` on `main` makes GitHub Actions build an unsigned IPA (XcodeGen + xcodebuild) and attach it to a GitHub release. Sign it with your usual tool before installing.
+
+Pushing to a `ui-check` branch runs the app in the simulator with demo data and puts screenshots on a `ui-shots` branch.
 
 ## Credits
 

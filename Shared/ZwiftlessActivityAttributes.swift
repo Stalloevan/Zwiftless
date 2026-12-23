@@ -19,5 +19,10 @@ struct ZwiftlessActivityAttributes: ActivityAttributes {
         var routeProgress: Double?
         var grade: Double
         var remaining: String?
+        /// The next clear change of hill on a route.
+        var nextGrade: Double?
+        var nextIn: String?
+        var nextSoon: Bool?
+        var nextHarder: Bool?
     }
 }

@@ -12,6 +12,7 @@ struct ZwiftlessApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(bike)
+                .onAppear { bike.startDemo() }
                 .environmentObject(tracker)
                 .environmentObject(store)
                 .environmentObject(floating)

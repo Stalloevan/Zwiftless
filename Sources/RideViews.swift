@@ -22,12 +22,12 @@ struct ElevationProfile: View {
                     yStart: .value("Base", low),
                     yEnd: .value("Elevation", points[i].e)
                 )
-                .foregroundStyle(Color.orange.opacity(0.35))
+                .foregroundStyle(Brand.orange.opacity(0.35))
                 LineMark(
                     x: .value("Distance", Fmt.distanceUnits(points[i].d, metric: metric)),
                     y: .value("Elevation", points[i].e)
                 )
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(Brand.orange)
             }
             if let position {
                 RuleMark(x: .value("You", Fmt.distanceUnits(position, metric: metric)))
@@ -48,161 +48,238 @@ struct TerrainStepper: View {
 
     var body: some View {
         Stepper(value: $bike.grade, in: -5...15, step: 0.5) {
-            VStack(alignment: .leading) {
-                Text("Terrain").font(.headline)
-                Text(bike.grade == 0 ? "Flat road" : "\(Fmt.grade(bike.grade)) grade")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                CardLabel("Terrain")
+                Text(bike.grade == 0 ? "Flat road" : "\(Brand.grade(bike.grade)) grade")
+                    .font(.headline)
                     .monospacedDigit()
             }
         }
     }
 }
 
-struct RideCard: View {
+/// The main screen. Everything fits without scrolling: the gear number and the hill profile
+/// take whatever height is left over.
+struct RideView: View {
     @EnvironmentObject var bike: BikeController
     @EnvironmentObject var tracker: RideTracker
+    @EnvironmentObject var floating: StatsWindow
     @State private var confirmFinish = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if tracker.state == .idle {
-                idleContent
-            } else {
-                activeContent
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        .confirmationDialog("Finish this ride?", isPresented: $confirmFinish, titleVisibility: .visible) {
-            Button("Save ride") { tracker.finish(save: true) }
-            Button("Discard ride", role: .destructive) { tracker.finish(save: false) }
-        }
-    }
-
-    // MARK: Before the ride
-
-    @ViewBuilder private var idleContent: some View {
-        NavigationLink {
-            RoutePickerView()
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("ROUTE").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(tracker.route?.name ?? "Free ride").font(.headline)
-                    if let route = tracker.route {
-                        Text("\(Fmt.distance(route.length, metric: bike.useMetric)) · \(Fmt.elevation(route.totalClimb, metric: bike.useMetric)) climbing")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Set the hill yourself").font(.subheadline).foregroundStyle(.secondary)
+        NavigationStack {
+            FitScreen {
+                DeviceBar()
+                GearCard()
+                Card {
+                    HStack {
+                        StatTile(value: "\(bike.power)", label: "watts", large: true)
+                        StatTile(value: "\(bike.cadence)", label: "rpm", large: true)
+                        StatTile(value: Fmt.speedValue(tracker.speed, metric: bike.useMetric),
+                                 label: Fmt.speedUnit(metric: bike.useMetric), large: true)
                     }
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                if tracker.state == .idle {
+                    RouteCard()
+                    Button { tracker.start() } label: { Label("Start ride", systemImage: "play.fill") }
+                        .buttonStyle(PrimaryButtonStyle())
+                } else {
+                    ProgressCard()
+                    HStack(spacing: 10) {
+                        if tracker.state == .riding {
+                            Button { tracker.pause() } label: { Label("Pause", systemImage: "pause.fill") }
+                                .buttonStyle(SecondaryButtonStyle())
+                        } else {
+                            Button { tracker.resume() } label: { Label("Resume", systemImage: "play.fill") }
+                                .buttonStyle(PrimaryButtonStyle())
+                        }
+                        Button { confirmFinish = true } label: { Label("Finish", systemImage: "stop.fill") }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                }
             }
-            .contentShape(Rectangle())
+            .navigationTitle("Zwiftless")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    if floating.isSupported {
+                        Button {
+                            if floating.isFloating { floating.stop() } else { floating.start() }
+                        } label: {
+                            Image(systemName: floating.isFloating ? "pip.exit" : "pip.enter")
+                        }
+                        .disabled(!floating.isFloating && !floating.isPossible)
+                        .accessibilityLabel(floating.isFloating ? "Close floating stats" : "Float stats")
+                    }
+                }
+            }
+            .confirmationDialog("Finish this ride?", isPresented: $confirmFinish, titleVisibility: .visible) {
+                Button("Save ride") { tracker.finish(save: true) }
+                Button("Discard ride", role: .destructive) { tracker.finish(save: false) }
+            }
         }
-        .buttonStyle(.plain)
+    }
+}
 
-        if let route = tracker.route {
-            ElevationProfile(route: route, position: 0, metric: bike.useMetric)
-                .frame(height: 80)
-        } else {
-            TerrainStepper()
-        }
+private struct GearCard: View {
+    @EnvironmentObject var bike: BikeController
 
-        Button {
-            tracker.start()
-        } label: {
-            Label("Start ride", systemImage: "play.fill")
-                .font(.title3.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 50)
+    var body: some View {
+        Card {
+            HStack(spacing: 10) {
+                shiftButton(.down, systemImage: "minus", label: "Easier")
+                VStack(spacing: 0) {
+                    CardLabel("Gear")
+                    Text("\(bike.gearIndex + 1)")
+                        .font(.system(size: 150, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Brand.orange)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.3)
+                        .frame(minHeight: 60, idealHeight: 60, maxHeight: 240)
+                        .contentTransition(.numericText())
+                        .animation(.easeOut(duration: 0.15), value: bike.gearIndex)
+                    Text("of \(bike.gearCount) · ratio \(bike.gearRatio, specifier: "%.2f")")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity)
+                shiftButton(.up, systemImage: "plus", label: "Harder")
+            }
         }
-        .buttonStyle(.borderedProminent)
-        .tint(.green)
     }
 
-    // MARK: During the ride
-
-    @ViewBuilder private var activeContent: some View {
-        HStack {
-            Text(statusText)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(tracker.state == .paused || tracker.autoPaused ? Color.orange : Color.green)
-            Spacer()
-            if let route = tracker.route {
-                Text(route.name).font(.caption).foregroundStyle(.secondary)
+    private func shiftButton(_ direction: Shift, systemImage: String, label: String) -> some View {
+        Button {
+            bike.shift(direction)
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: systemImage).font(.title.weight(.bold)).frame(height: 28)
+                Text(label).font(.caption.weight(.semibold))
             }
+            .foregroundStyle(Brand.orange)
+            .frame(minWidth: 84, maxWidth: 84, minHeight: 90, idealHeight: 90, maxHeight: 300)
+            .background(Brand.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
         }
+        .buttonStyle(.plain)
+    }
+}
 
-        HStack {
-            metric(Fmt.duration(tracker.elapsed), "time")
-            metric(Fmt.distance(tracker.distance, metric: bike.useMetric), "distance")
-            metric(Fmt.elevation(tracker.elevationGain, metric: bike.useMetric), "climbed")
-            metric("\(Int(tracker.energyKJ.rounded()))", "kcal")
-        }
+/// Before a ride: which route, or the hill for a free ride.
+private struct RouteCard: View {
+    @EnvironmentObject var bike: BikeController
+    @EnvironmentObject var tracker: RideTracker
 
-        if let route = tracker.route {
-            ElevationProfile(route: route, position: tracker.distance, metric: bike.useMetric)
-                .frame(height: 100)
-            if tracker.routeComplete {
-                Label("Route complete! Keep riding or finish.", systemImage: "flag.checkered")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.green)
-            } else {
-                HStack {
-                    Text("\(Fmt.grade(tracker.routeGrade)) grade").monospacedDigit()
-                    Spacer()
-                    Text("\(Fmt.distance(tracker.distanceLeft, metric: bike.useMetric)) to go").monospacedDigit()
-                }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            }
-        } else {
-            TerrainStepper()
-        }
-
-        HStack(spacing: 12) {
-            if tracker.state == .riding {
-                Button {
-                    tracker.pause()
-                } label: {
-                    Label("Pause", systemImage: "pause.fill").frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-            } else {
-                Button {
-                    tracker.resume()
-                } label: {
-                    Label("Resume", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.green)
-            }
-            Button {
-                confirmFinish = true
+    var body: some View {
+        Card {
+            NavigationLink {
+                RoutePickerView()
             } label: {
-                Label("Finish", systemImage: "stop.fill").frame(maxWidth: .infinity, minHeight: 44)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        CardLabel("Route")
+                        Text(tracker.route?.name ?? "Free ride").font(.headline).lineLimit(1)
+                        Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(Brand.orange)
+                }
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.bordered)
-            .tint(.red)
+            .buttonStyle(.plain)
+
+            if let route = tracker.route {
+                ElevationProfile(route: route, metric: bike.useMetric)
+                    .frame(minHeight: 50, idealHeight: 50, maxHeight: 200)
+            } else {
+                Divider()
+                TerrainStepper()
+            }
         }
+    }
+
+    private var subtitle: String {
+        guard let route = tracker.route else { return "Set the hill yourself, or tap to pick a route" }
+        return "\(Fmt.distance(route.length, metric: bike.useMetric)) · \(Fmt.elevation(route.totalClimb, metric: bike.useMetric)) climbing"
+    }
+}
+
+/// During a ride: progress, the hill now and the next one.
+private struct ProgressCard: View {
+    @EnvironmentObject var bike: BikeController
+    @EnvironmentObject var tracker: RideTracker
+
+    var body: some View {
+        Card {
+            HStack {
+                Label(statusText, systemImage: tracker.state == .riding && !tracker.autoPaused ? "record.circle" : "pause.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Brand.orange)
+                Spacer()
+                Text(tracker.route?.name ?? "Free ride").font(.caption).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+
+            HStack {
+                StatTile(value: Fmt.duration(tracker.elapsed), label: "time")
+                StatTile(value: Fmt.distance(tracker.distance, metric: bike.useMetric), label: "distance")
+                StatTile(value: Fmt.elevation(tracker.elevationGain, metric: bike.useMetric), label: "climbed")
+                StatTile(value: "\(Int(tracker.energyKJ.rounded()))", label: "kcal")
+            }
+
+            if let route = tracker.route {
+                ElevationProfile(route: route, position: tracker.distance, metric: bike.useMetric)
+                    .frame(minHeight: 44, idealHeight: 44, maxHeight: 200)
+                if tracker.routeComplete {
+                    Label("Route complete! Keep riding or finish.", systemImage: "flag.checkered")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Brand.orange)
+                } else {
+                    gradeRow
+                }
+            } else {
+                Divider()
+                TerrainStepper()
+            }
+        }
+    }
+
+    private var gradeRow: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                CardLabel("Now")
+                Text(Brand.grade(tracker.routeGrade)).font(.headline)
+            }
+            Spacer(minLength: 0)
+            if let next = tracker.nextChange {
+                let soon = next.distanceAhead <= RideTracker.soonDistance
+                HStack(spacing: 6) {
+                    Image(systemName: next.isHarder ? "arrow.up.right" : "arrow.down.right")
+                    Text("\(Brand.grade(next.grade)) in \(Fmt.ahead(next.distanceAhead, metric: bike.useMetric))")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(soon ? Color.white : Brand.orange)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(soon ? AnyShapeStyle(Brand.gradient) : AnyShapeStyle(Brand.orange.opacity(0.16)), in: Capsule())
+                .accessibilityLabel("Next hill \(Brand.grade(next.grade)) in \(Fmt.ahead(next.distanceAhead, metric: bike.useMetric))")
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 0) {
+                CardLabel("Left")
+                Text(Fmt.distance(tracker.distanceLeft, metric: bike.useMetric)).font(.headline)
+            }
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
     }
 
     private var statusText: String {
         if tracker.state == .paused { return "PAUSED" }
-        if tracker.autoPaused { return "AUTO-PAUSED · start pedaling" }
-        return "RECORDING"
-    }
-
-    private func metric(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.caption2).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
+        return tracker.autoPaused ? "AUTO-PAUSED" : "RECORDING"
     }
 }
 
@@ -234,15 +311,11 @@ struct RoutePickerView: View {
                             Text("No route; set the hill yourself").font(.subheadline).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if tracker.route == nil { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        if tracker.route == nil { Image(systemName: "checkmark").foregroundStyle(Brand.orange) }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-            }
-
-            Section("Built-in routes") {
-                ForEach(BuiltInRoutes.all) { route in routeRow(route) }
             }
 
             Section {
@@ -261,6 +334,12 @@ struct RoutePickerView: View {
                     }
             } header: {
                 Text("Your routes")
+            }
+
+            ForEach(BuiltInRoutes.groups) { group in
+                Section(group.name) {
+                    ForEach(group.routes) { route in routeRow(route) }
+                }
             }
         }
         .navigationTitle("Choose a route")
@@ -312,7 +391,7 @@ struct RoutePickerView: View {
                 ElevationProfile(route: route, detail: 60, metric: bike.useMetric)
                     .frame(width: 90, height: 36)
                 if tracker.route?.id == route.id {
-                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                    Image(systemName: "checkmark").foregroundStyle(Brand.orange)
                 }
             }
             .contentShape(Rectangle())

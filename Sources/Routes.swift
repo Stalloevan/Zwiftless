@@ -5,6 +5,12 @@ struct RoutePoint: Codable {
     var e: Double   // elevation, metres
 }
 
+struct GradeChange: Equatable {
+    var grade: Double           // percent, after the change
+    var distanceAhead: Double   // metres
+    var isHarder: Bool
+}
+
 /// A course: elevation sampled every `Route.step` metres from the start.
 struct Route: Codable, Identifiable, Hashable {
     static let step = 10.0
@@ -44,6 +50,35 @@ struct Route: Codable, Identifiable, Hashable {
         let b = min(length, distance + 20)
         guard b - a > 1 else { return 0 }
         return (elevation(at: b) - elevation(at: a)) / (b - a) * 100
+    }
+
+    /// Average grade in percent between two distances.
+    private func averageGrade(from a: Double, to b: Double) -> Double {
+        let end = min(length, b)
+        guard end - a > 1 else { return 0 }
+        return (elevation(at: end) - elevation(at: a)) / (end - a) * 100
+    }
+
+    /// The next place the hill clearly changes (by 1.5 points or more), or nil if it holds to the end.
+    func nextGradeChange(after distance: Double) -> GradeChange? {
+        let current = grade(at: distance)
+        var x = distance + Route.step
+        while x < length - 60 {
+            if abs(averageGrade(from: x, to: x + 100) - current) >= 1.5 {
+                // The 100 m look-ahead notices the hill early: find where the road itself is halfway there.
+                let target = averageGrade(from: x + 80, to: x + 230)
+                guard abs(target - current) >= 1.5 else { x += Route.step; continue }
+                var y = x
+                while y < min(length, x + 230), abs(grade(at: y) - current) < abs(target - current) / 2 {
+                    y += Route.step
+                }
+                // Measure the new hill just past the change, clear of the lead-up.
+                let settled = averageGrade(from: y + 50, to: y + 130)
+                return GradeChange(grade: settled, distanceAhead: y - distance, isHarder: target > current)
+            }
+            x += Route.step
+        }
+        return nil
     }
 
     /// Builds a route from raw (distance, elevation) pairs: resampled every 10 m, then smoothed.
@@ -89,29 +124,99 @@ struct Route: Codable, Identifiable, Hashable {
     }
 }
 
+struct RouteGroup: Identifiable {
+    let name: String
+    let routes: [Route]
+    var id: String { name }
+}
+
 enum BuiltInRoutes {
-    static let all: [Route] = [
-        Route.fromSegments(id: "builtin.flat", name: "Flat Spin", [
-            (2, 0), (1.5, 1), (1.5, -1), (3, 0.5), (2, -0.5), (1.5, 1.5), (1.5, -1.5), (2, 0),
+    static let groups: [RouteGroup] = [
+        RouteGroup(name: "Rolling hills", routes: [
+            Route.fromSegments(id: "builtin.rollers.short", name: "Lunch Rollers", [
+                (0.8, 0), (0.6, 3), (0.6, -3), (0.5, 4), (0.5, -4), (0.8, 2), (0.8, -2), (0.4, 5), (0.5, -4), (0.7, 0),
+            ]),
+            Route.fromSegments(id: "builtin.rolling", name: "Rolling Hills", [
+                (1.5, 0), (1, 3), (1, -2), (0.6, 5), (0.8, -4), (1.5, 1), (1, 4), (1.2, -3),
+                (2, 0.5), (0.8, 6), (1, -5), (1.5, 2), (1.5, -2), (1, 3), (1.5, -1.5), (2, 0),
+            ]),
+            Route.fromSegments(id: "builtin.rollers.gentle", name: "Gentle Rollers", [
+                (1.5, 0), (1.2, 2), (1.2, -2), (1, 2.5), (1.2, -2), (1.5, 1.5), (1.5, -1.5),
+                (1, 3), (1.2, -2.5), (1.5, 0), (1.2, 2), (1.2, -2), (1.3, 0),
+            ]),
+            Route.fromSegments(id: "builtin.rollers.farm", name: "Farm Road Rollers", [
+                (1, 0), (0.5, 4), (0.5, -3), (0.7, 5), (0.6, -5), (1.2, 0), (0.6, 6), (0.8, -4), (0.4, 7), (0.6, -5),
+                (1, 1), (0.8, 4), (0.8, -4), (0.5, 6), (0.6, -5), (1.4, 0), (0.7, 5), (0.7, -5), (1.6, 0),
+            ]),
+            Route.fromSegments(id: "builtin.rollers.coast", name: "Coastal Undulations", [
+                (2, 0), (1.5, 2), (1, -3), (1, 4), (1.5, -2), (2, 0.5), (0.8, 5), (1, -4), (2, 1), (1.2, 3), (1.5, -3),
+                (2, 0), (1, 4), (1.2, -4), (1.5, 2), (1.5, -1.5), (2, 0), (0.8, 5), (1, -4), (3.5, 0),
+            ]),
+            Route.fromSegments(id: "builtin.rollers.steep", name: "Sawtooth", [
+                (1, 0), (0.4, 8), (0.4, -8), (0.5, 9), (0.5, -8), (0.4, 10), (0.5, -8), (0.8, 0), (0.6, 8), (0.6, -8),
+                (0.4, 11), (0.5, -9), (0.5, 9), (0.5, -8), (0.8, 0), (0.4, 10), (0.4, -9), (0.8, 0),
+            ]),
+            Route.fromSegments(id: "builtin.rollers.long", name: "Hundred Hills", [
+                (2, 0), (1, 3), (1, -3), (1.5, 4), (1.5, -3), (0.8, 6), (1, -5), (2, 1), (1.2, 4), (1.2, -4),
+                (2, 0), (1, 5), (1.2, -4), (0.7, 7), (1, -5), (2, 1), (1.5, 3), (1.5, -3), (1, 5), (1.2, -5),
+                (2, 0), (1.5, 4), (1.5, -4), (0.8, 6), (1, -5), (2, 0.5), (1, 4), (1.2, -3), (1.7, 0),
+            ]),
         ]),
-        Route.fromSegments(id: "builtin.rolling", name: "Rolling Hills", [
-            (1.5, 0), (1, 3), (1, -2), (0.6, 5), (0.8, -4), (1.5, 1), (1, 4), (1.2, -3),
-            (2, 0.5), (0.8, 6), (1, -5), (1.5, 2), (1.5, -2), (1, 3), (1.5, -1.5), (2, 0),
+        RouteGroup(name: "Flat", routes: [
+            Route.fromSegments(id: "builtin.flat", name: "Flat Spin", [
+                (2, 0), (1.5, 1), (1.5, -1), (3, 0.5), (2, -0.5), (1.5, 1.5), (1.5, -1.5), (2, 0),
+            ]),
+            Route.fromSegments(id: "builtin.flat.short", name: "Quick Spin", [
+                (2, 0), (1, 1), (1, -1), (2, 0),
+            ]),
+            Route.fromSegments(id: "builtin.flat.long", name: "River Path", [
+                (5, 0), (3, 0.5), (4, 0), (3, -0.5), (1, 1.5), (1, -1.5), (6, 0), (3, 0.5), (3, -0.5), (6, 0),
+            ]),
         ]),
-        Route.fromSegments(id: "builtin.climb", name: "The Big Climb", [
-            (1, 0), (1, 4), (1.5, 6), (1, 8), (1.5, 6.5), (1, 7.5), (1, 5), (0.5, 9), (1, 2), (2, -5),
+        RouteGroup(name: "Climbs", routes: [
+            Route.fromSegments(id: "builtin.climb.short", name: "Lookout Hill", [
+                (1, 0), (0.8, 4), (1, 6), (0.6, 8), (0.6, 5), (1, -6), (1, -5), (1, 0),
+            ]),
+            Route.fromSegments(id: "builtin.climb", name: "The Big Climb", [
+                (1, 0), (1, 4), (1.5, 6), (1, 8), (1.5, 6.5), (1, 7.5), (1, 5), (0.5, 9), (1, 2), (2, -5),
+            ]),
+            Route.fromSegments(id: "builtin.climb.steps", name: "Staircase", [
+                (1, 0), (0.8, 7), (0.6, 1), (0.8, 8), (0.6, 1), (0.8, 9), (0.6, 1), (0.8, 10), (0.6, 1),
+                (0.6, 11), (0.5, 0), (3, -6), (2, -5), (1, 0),
+            ]),
+            Route.fromSegments(id: "builtin.climb.steady", name: "Steady Five", [
+                (1.5, 0), (8, 5), (1, 1), (4, -5), (3, -4), (1.5, 0),
+            ]),
+            Route.fromSegments(id: "builtin.climb.twin", name: "Twin Peaks", [
+                (2, 0), (2, 5), (1.5, 7), (0.5, 9), (2, -6), (1.5, -5), (2, 0.5),
+                (1.5, 6), (1.5, 8), (0.5, 10), (2, -7), (2, -5), (2, 0),
+            ]),
+            Route.fromSegments(id: "builtin.pass", name: "Mountain Pass", [
+                (3, 0.5), (2, 3), (3, 6), (2, 7.5), (3, 6), (2, 8), (1, 4), (2, 1),
+                (4, -6), (3, -3), (3, 0),
+            ]),
         ]),
-        Route.fromSegments(id: "builtin.pass", name: "Mountain Pass", [
-            (3, 0.5), (2, 3), (3, 6), (2, 7.5), (3, 6), (2, 8), (1, 4), (2, 1),
-            (4, -6), (3, -3), (3, 0),
-        ]),
-        Route.fromSegments(id: "builtin.repeats", name: "Hill Repeats", [
-            (2, 0),
-            (0.8, 7), (0.8, -7), (0.8, 7), (0.8, -7), (0.8, 7), (0.8, -7),
-            (0.8, 7), (0.8, -7), (0.8, 7), (0.8, -7),
-            (2, 0),
+        RouteGroup(name: "Intervals", routes: [
+            Route.fromSegments(id: "builtin.repeats", name: "Hill Repeats", [
+                (2, 0),
+                (0.8, 7), (0.8, -7), (0.8, 7), (0.8, -7), (0.8, 7), (0.8, -7),
+                (0.8, 7), (0.8, -7), (0.8, 7), (0.8, -7),
+                (2, 0),
+            ]),
+            Route.fromSegments(id: "builtin.intervals.sprint", name: "Sprint Ramps", [
+                (2, 0),
+                (0.3, 10), (0.7, -3), (0.8, 0), (0.3, 10), (0.7, -3), (0.8, 0), (0.3, 11), (0.7, -3), (0.8, 0),
+                (0.3, 11), (0.7, -3), (0.8, 0), (0.3, 12), (0.7, -3), (0.8, 0), (0.3, 12), (0.7, -3),
+                (2, 0),
+            ]),
+            Route.fromSegments(id: "builtin.intervals.pyramid", name: "Pyramid", [
+                (1.5, 0), (0.5, 3), (0.5, -3), (0.6, 5), (0.6, -5), (0.7, 7), (0.7, -7), (0.8, 9), (0.8, -9),
+                (0.7, 7), (0.7, -7), (0.6, 5), (0.6, -5), (0.5, 3), (0.5, -3), (1.5, 0),
+            ]),
         ]),
     ]
+
+    static let all: [Route] = groups.flatMap(\.routes)
 }
 
 // MARK: - GPX
