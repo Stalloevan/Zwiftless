@@ -1,30 +1,22 @@
 #!/bin/bash
-# Screenshots of each screen on a small phone, a large phone and an iPad, plus the floating window.
 APP=build/Build/Products/Debug-iphonesimulator/Zwiftless.app
 ID=com.stalloevan.zwiftless
 mkdir -p shots
 RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['isAvailable'] and 'iOS' in r['identifier']][-1])")
-xcrun simctl list devicetypes > shots/types.txt; echo "$RT" >> shots/types.txt
-device() { xcrun simctl create "$1" "com.apple.CoreSimulator.SimDeviceType.$2" "$RT"; }
-run() {
-  local dev=$1 name=$2; shift 2
-  xcrun simctl terminate "$dev" $ID 2>/dev/null
-  xcrun simctl launch "$dev" $ID "$@"; sleep 6
-  xcrun simctl io "$dev" screenshot --type=jpeg "shots/$name.jpg"
+D=$(xcrun simctl create pad com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M4-8GB "$RT")
+xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b >/dev/null
+xcrun simctl install "$D" $APP
+t() { n=$1; shift
+  xcrun simctl terminate "$D" $ID; rm -f "$(xcrun simctl get_app_container "$D" $ID data)/Documents/pip.txt"
+  xcrun simctl launch "$D" $ID -demo route "$@"; sleep 10
+  xcrun simctl io "$D" screenshot --type=jpeg shots/$n-in.jpg
+  xcrun simctl launch "$D" com.apple.Preferences; sleep 12
+  xcrun simctl io "$D" screenshot --type=jpeg shots/$n-out.jpg
+  cp "$(xcrun simctl get_app_container "$D" $ID data)/Documents/pip.txt" shots/$n.txt
 }
-for pair in "small iPhone-SE-3rd-generation" "large iPhone-16-Pro" "pad iPad-Pro-11-inch-M4-8GB"; do
-  set -- $pair; n=$1
-  D=$(device "$n" "$2") || continue
-  xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b >/dev/null
-  xcrun simctl install "$D" $APP
-  run "$D" "$n-1-idle" -demo idle
-  run "$D" "$n-2-route" -demo route
-  xcrun simctl launch "$D" com.apple.Preferences; sleep 6
-  xcrun simctl io "$D" screenshot --type=jpeg "shots/$n-3-left-app.jpg"
-  run "$D" "$n-4-free" -demo free
-  run "$D" "$n-5-history" -demo idle -tab history
-  run "$D" "$n-6-detail" -demo idle -tab history -detail YES
-  run "$D" "$n-7-settings" -demo idle -tab settings
-  xcrun simctl shutdown "$D"
-done
-ls -la shots
+t a-behind
+t b-front -front YES
+t c-front-notb -front YES -notb YES
+t d-behind-notb -notb YES
+xcrun simctl spawn "$D" log show --last 3m --predicate 'process == "Zwiftless"' 2>/dev/null | grep -iE "pip|pictureinpicture|samplebuffer|error" | tail -60 > shots/log.txt
+ls shots

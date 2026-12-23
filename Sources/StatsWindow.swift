@@ -46,6 +46,7 @@ final class StatsWindow: NSObject, ObservableObject {
         displayLayer.backgroundColor = UIColor.black.cgColor
         CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(),
                                         timebaseOut: &timebase)
+        if UserDefaults.standard.bool(forKey: "notb") { timebase = nil }
         if let timebase {
             CMTimebaseSetTime(timebase, time: CMTime(value: 0, timescale: 600))
             CMTimebaseSetRate(timebase, rate: 1)
@@ -172,6 +173,10 @@ final class StatsWindow: NSObject, ObservableObject {
             displayLayer.flush()
         }
         displayLayer.enqueue(frame)
+        let line = "\(Date()) floating=\(isFloating) status=\(displayLayer.status.rawValue) err=\(String(describing: displayLayer.error)) flush=\(displayLayer.requiresFlushToResumeDecoding) ready=\(displayLayer.isReadyForMoreMediaData) frame=\(displayLayer.frame) t=\(currentTime.seconds) state=\(UIApplication.shared.applicationState.rawValue)\n"
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("pip.txt")
+        let old = (try? String(contentsOf: url)) ?? ""
+        try? (old + line).write(to: url, atomically: true, encoding: .utf8)
     }
 }
 

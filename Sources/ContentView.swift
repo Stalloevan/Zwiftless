@@ -10,9 +10,9 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             // The floating window's picture lives behind the tabs, so it's there whichever tab is open.
-            StatsSource()
+            if !UserDefaults.standard.bool(forKey: "front") { StatsSource()
                 .aspectRatio(16 / 9, contentMode: .fit)
-                .accessibilityHidden(true)
+                .accessibilityHidden(true) }
             TabView(selection: $tab) {
                 RideView()
                     .tabItem { Label("Ride", systemImage: "bicycle") }
@@ -25,6 +25,7 @@ struct ContentView: View {
                     .tag(AppTab.settings)
             }
         }
+        .overlay { if UserDefaults.standard.bool(forKey: "front") { StatsSource().frame(width: 480, height: 270) } }
         .tint(Brand.orange)
         .onChange(of: scenePhase) { phase in
             // iOS only allows starting a Live Activity while the app is on screen.
