@@ -28,7 +28,7 @@ struct ZwiftlessLiveActivity: Widget {
                         Text("GEAR").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                         Text("\(context.state.gear)")
                             .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Brand.orange)
                             .monospacedDigit()
                     }
                     .padding(.leading, 4)
@@ -48,15 +48,15 @@ struct ZwiftlessLiveActivity: Widget {
                 }
             } compactLeading: {
                 HStack(spacing: 3) {
-                    Image(systemName: "bicycle").foregroundStyle(.orange)
+                    Image(systemName: "bicycle").foregroundStyle(Brand.orange)
                     Text("\(context.state.gear)").fontWeight(.bold).monospacedDigit()
                 }
             } compactTrailing: {
                 Text("\(context.state.power)W").monospacedDigit()
             } minimal: {
-                Text("\(context.state.gear)").fontWeight(.bold).foregroundStyle(.orange).monospacedDigit()
+                Text("\(context.state.gear)").fontWeight(.bold).foregroundStyle(Brand.orange).monospacedDigit()
             }
-            .keylineTint(.orange)
+            .keylineTint(Brand.orange)
         }
     }
 }
@@ -72,7 +72,7 @@ private struct LockScreenView: View {
                     Text("GEAR").font(.caption2.weight(.semibold)).foregroundStyle(Color.white.opacity(0.6))
                     Text("\(state.gear)")
                         .font(.system(size: 42, weight: .bold, design: .rounded))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Brand.orange)
                         .monospacedDigit()
                 }
                 .frame(minWidth: 64)
@@ -101,6 +101,9 @@ private struct RideDetailRow: View {
     let stale: Bool
 
     private var routeText: String {
+        if let nextGrade = state.nextGrade, let nextIn = state.nextIn {
+            return gradeText(state.grade) + " → " + gradeText(nextGrade) + " in " + nextIn
+        }
         if let remaining = state.remaining { return gradeText(state.grade) + " · " + remaining }
         return gradeText(state.grade)
     }
@@ -108,7 +111,7 @@ private struct RideDetailRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let progress = state.routeProgress {
-                ProgressView(value: progress).tint(.orange)
+                ProgressView(value: progress).tint(Brand.orange)
             }
             if state.riding {
                 HStack(spacing: 10) {
@@ -116,7 +119,7 @@ private struct RideDetailRow: View {
                     Text(state.distance)
                     Spacer(minLength: 4)
                     if state.routeName != nil {
-                        Text(routeText)
+                        Text(routeText).minimumScaleFactor(0.7)
                     }
                 }
                 .font(.caption.weight(.medium))
@@ -128,9 +131,9 @@ private struct RideDetailRow: View {
                     .opacity(0.7)
             }
             if stale {
-                Text("Open Zwiftless to resume updates").font(.caption2).foregroundStyle(.orange)
+                Text("Open Zwiftless to resume updates").font(.caption2).foregroundStyle(Brand.orange)
             } else if !state.trainerConnected {
-                Text("Trainer disconnected; reconnecting when it's back").font(.caption2).foregroundStyle(.orange)
+                Text("Trainer disconnected; reconnecting when it's back").font(.caption2).foregroundStyle(Brand.orange)
             }
         }
     }

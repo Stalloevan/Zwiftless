@@ -3,25 +3,29 @@ import Charts
 
 struct HistoryView: View {
     @EnvironmentObject var store: RideStore
-    @EnvironmentObject var bike: BikeController
+    @AppStorage("statsPeriod") private var periodRaw = StatsPeriod.week.rawValue
+    @State private var demoDetail = BikeController.shared.demoMode && UserDefaults.standard.bool(forKey: "detail")
 
-    private var totalDistance: Double { store.rides.reduce(0) { $0 + $1.distance } }
-    private var totalTime: Double { store.rides.reduce(0) { $0 + $1.duration } }
+    private var period: StatsPeriod { StatsPeriod(rawValue: periodRaw) ?? .week }
 
     var body: some View {
-        List {
-            if store.rides.isEmpty {
-                Text("No rides yet. Tap Start ride on the main screen and your rides will show up here.")
-                    .foregroundStyle(.secondary)
-            } else {
+        NavigationStack {
+            List {
                 Section {
-                    HStack {
-                        total("\(store.rides.count)", store.rides.count == 1 ? "ride" : "rides")
-                        total(Fmt.distance(totalDistance, metric: bike.useMetric), "total")
-                        total(Fmt.duration(totalTime), "riding time")
+                    Picker("Period", selection: $periodRaw) {
+                        ForEach(StatsPeriod.allCases) { Text($0.label).tag($0.rawValue) }
                     }
+                    .pickerStyle(.segmented)
+                    AveragesGrid(averages: store.averages(for: period), period: period)
+                } header: {
+                    Text("Averages")
                 }
-                Section {
+
+                Section("Rides") {
+                    if store.rides.isEmpty {
+                        Text("No rides yet. Tap Start ride on the Ride tab and your rides will show up here.")
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(store.rides) { ride in
                         NavigationLink {
                             RideDetailView(ride: ride)
@@ -35,16 +39,42 @@ struct HistoryView: View {
                     }
                 }
             }
+            .navigationDestination(isPresented: $demoDetail) {
+                if let ride = store.rides.first { RideDetailView(ride: ride) }
+            }
+            .navigationTitle("History")
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .navigationTitle("Rides")
     }
+}
 
-    private func total(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.headline).monospacedDigit()
-            Text(label).font(.caption).foregroundStyle(.secondary)
+private struct AveragesGrid: View {
+    @EnvironmentObject var bike: BikeController
+    let averages: RideAverages
+    let period: StatsPeriod
+
+    var body: some View {
+        if averages.count == 0 {
+            Text("No rides in \(period.explanation).").foregroundStyle(.secondary)
+        } else {
+            VStack(spacing: 12) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
+                    StatTile(value: Fmt.duration(averages.duration), label: "time")
+                    StatTile(value: Fmt.distance(averages.distance, metric: bike.useMetric), label: "distance")
+                    StatTile(value: Fmt.speedValue(averages.speed, metric: bike.useMetric), label: Fmt.speedUnit(metric: bike.useMetric))
+                    StatTile(value: Fmt.elevation(averages.elevationGain, metric: bike.useMetric), label: "climbed")
+                    StatTile(value: "\(Int(averages.power.rounded()))", label: "watts")
+                    StatTile(value: "\(Int(averages.cadence.rounded()))", label: "rpm")
+                    StatTile(value: "\(Int(averages.energyKJ.rounded()))", label: "kcal")
+                    StatTile(value: "\(averages.count)", label: averages.count == 1 ? "ride" : "rides")
+                }
+                Text("Per ride over \(period.explanation). In total: \(Fmt.distance(averages.totalDistance, metric: bike.useMetric)) in \(Fmt.duration(averages.totalDuration)).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 4)
         }
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -57,7 +87,7 @@ private struct RideRow: View {
             HStack {
                 Text(ride.routeName ?? "Free ride").font(.headline)
                 if ride.recovered {
-                    Text("RECOVERED").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+                    Text("RECOVERED").font(.caption2.weight(.semibold)).foregroundStyle(Brand.orange)
                 }
             }
             Text(ride.date.formatted(date: .abbreviated, time: .shortened))
@@ -79,31 +109,33 @@ struct RideDetailView: View {
     @State private var loaded = false
 
     var body: some View {
-        List {
-            Section {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                    stat(Fmt.duration(ride.duration), "time")
-                    stat(Fmt.distance(ride.distance, metric: bike.useMetric), "distance")
-                    stat(Fmt.speedValue(ride.avgSpeed, metric: bike.useMetric) + " " + Fmt.speedUnit(metric: bike.useMetric), "avg speed")
-                    stat("\(ride.avgPower) W", "avg power")
-                    stat("\(ride.maxPower) W", "max power")
-                    stat("\(ride.avgCadence) rpm", "avg cadence")
-                    stat(Fmt.elevation(ride.elevationGain, metric: bike.useMetric), "climbed")
-                    stat("\(Int(ride.energyKJ.rounded()))", "kcal")
-                    stat("\(Int(ride.energyKJ.rounded())) kJ", "work")
+        FitScreen {
+            Card {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 12) {
+                    StatTile(value: Fmt.duration(ride.duration), label: "time")
+                    StatTile(value: Fmt.distance(ride.distance, metric: bike.useMetric), label: "distance")
+                    StatTile(value: Fmt.speedValue(ride.avgSpeed, metric: bike.useMetric), label: "avg " + Fmt.speedUnit(metric: bike.useMetric))
+                    StatTile(value: "\(ride.avgPower) W", label: "avg power")
+                    StatTile(value: "\(ride.maxPower) W", label: "max power")
+                    StatTile(value: "\(ride.avgCadence)", label: "avg rpm")
+                    StatTile(value: Fmt.elevation(ride.elevationGain, metric: bike.useMetric), label: "climbed")
+                    StatTile(value: "\(Int(ride.energyKJ.rounded()))", label: "kcal")
+                    StatTile(value: "\(Int(ride.energyKJ.rounded())) kJ", label: "work")
                 }
-                .padding(.vertical, 6)
             }
-
             if !samples.isEmpty {
-                Section("Power") {
-                    PowerChart(samples: samples).frame(height: 160)
+                Card {
+                    CardLabel("Power")
+                    PowerChart(samples: samples).frame(minHeight: 90, idealHeight: 90, maxHeight: .infinity)
                 }
-                Section("Elevation") {
-                    ElevationChart(samples: samples, metric: bike.useMetric).frame(height: 120)
+                Card {
+                    CardLabel("Elevation")
+                    ElevationChart(samples: samples, metric: bike.useMetric)
+                        .frame(minHeight: 70, idealHeight: 70, maxHeight: .infinity)
                 }
-            } else if loaded {
-                Text("No detailed data for this ride.").foregroundStyle(.secondary)
+            } else {
+                Text(loaded ? "No detailed data for this ride." : "Loading…").foregroundStyle(.secondary)
+                Spacer(minLength: 0)
             }
         }
         .navigationTitle(ride.routeName ?? "Free ride")
@@ -114,13 +146,6 @@ struct RideDetailView: View {
                 samples = result.downsampled(to: 400)
                 loaded = true
             }
-        }
-    }
-
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -135,7 +160,7 @@ private struct PowerChart: View {
                     x: .value("Minutes", Double(samples[i].t) / 60),
                     y: .value("Watts", samples[i].p)
                 )
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(Brand.orange)
             }
         }
         .chartXAxisLabel("minutes")
@@ -158,7 +183,7 @@ private struct ElevationChart: View {
                     yStart: .value("Base", low),
                     yEnd: .value("Elevation", samples[i].e)
                 )
-                .foregroundStyle(Color.orange.opacity(0.35))
+                .foregroundStyle(Brand.orange.opacity(0.35))
             }
         }
         .chartYScale(domain: low...high)

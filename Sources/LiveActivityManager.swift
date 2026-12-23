@@ -104,6 +104,7 @@ final class LiveActivityManager {
     func makeState(bike: BikeController, ride: RideTracker) -> ZwiftlessActivityAttributes.ContentState {
         let metric = bike.useMetric
         let onRoute = ride.state != .idle && ride.route != nil
+        let next = onRoute ? ride.nextChange : nil
         var progress: Double?
         var remaining: String?
         if onRoute, let route = ride.route, route.length > 0 {
@@ -125,7 +126,11 @@ final class LiveActivityManager {
             routeName: onRoute ? ride.route?.name : nil,
             routeProgress: progress,
             grade: onRoute ? ride.routeGrade : bike.effectiveGrade,
-            remaining: remaining
+            remaining: remaining,
+            nextGrade: next?.grade,
+            nextIn: next.map { Fmt.ahead($0.distanceAhead, metric: metric) },
+            nextSoon: next.map { $0.distanceAhead <= RideTracker.soonDistance },
+            nextHarder: next?.isHarder
         )
     }
 }

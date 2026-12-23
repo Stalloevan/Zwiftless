@@ -27,6 +27,70 @@ struct RideSummary: Codable, Identifiable {
     var avgSpeed: Double { duration > 0 ? distance / duration : 0 }
 }
 
+enum StatsPeriod: String, CaseIterable, Identifiable {
+    case week, month, year, all
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .week: return "Week"
+        case .month: return "Month"
+        case .year: return "Year"
+        case .all: return "All time"
+        }
+    }
+    var explanation: String {
+        switch self {
+        case .week: return "the last 7 days"
+        case .month: return "the last 30 days"
+        case .year: return "the last 365 days"
+        case .all: return "all your rides"
+        }
+    }
+    /// Start of the period (whole days, today included), or nil for all time.
+    func start(now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        let days: Int
+        switch self {
+        case .week: days = 7
+        case .month: days = 30
+        case .year: days = 365
+        case .all: return nil
+        }
+        return calendar.date(byAdding: .day, value: -(days - 1), to: calendar.startOfDay(for: now))
+    }
+}
+
+/// Per-ride averages. Speed, power and cadence count every minute equally, so a short ride doesn't skew them.
+struct RideAverages {
+    let count: Int
+    let totalDistance: Double
+    let totalDuration: Double
+    let duration: Double
+    let distance: Double
+    let elevationGain: Double
+    let energyKJ: Double
+    let speed: Double
+    let power: Double
+    let cadence: Double
+
+    init(_ rides: [RideSummary]) {
+        count = rides.count
+        let n = Double(max(1, rides.count))
+        totalDistance = rides.reduce(0) { $0 + $1.distance }
+        totalDuration = rides.reduce(0) { $0 + $1.duration }
+        let energy = rides.reduce(0) { $0 + $1.energyKJ }
+        let turns = rides.reduce(0) { $0 + Double($1.avgCadence) * $1.duration }
+        let climbed = rides.reduce(0) { $0 + $1.elevationGain }
+        let seconds = max(1, totalDuration)
+        duration = totalDuration / n
+        distance = totalDistance / n
+        elevationGain = climbed / n
+        energyKJ = energy / n
+        speed = totalDistance / seconds
+        power = energy * 1000 / seconds
+        cadence = turns / seconds
+    }
+}
+
 private struct StoredRide: Codable {
     var summary: RideSummary
     var samples: [RideSample]
@@ -81,6 +145,11 @@ final class RideStore: ObservableObject {
     }
 
     // MARK: Rides
+
+    func averages(for period: StatsPeriod) -> RideAverages {
+        guard let start = period.start() else { return RideAverages(rides) }
+        return RideAverages(rides.filter { $0.date >= start })
+    }
 
     func save(summary: RideSummary, samples: [RideSample]) {
         rides.removeAll { $0.id == summary.id }

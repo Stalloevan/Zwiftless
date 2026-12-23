@@ -28,7 +28,11 @@ final class StatsWindow: NSObject, ObservableObject {
     private var pip: AVPictureInPictureController?
     private var possibleObservation: NSKeyValueObservation?
     private var onScreen = false
-    private var wasInBackground = false
+    /// The app is in front and in use.
+    private var isFrontmost = false
+    private var openedForLeaving = false
+    /// Drives the window's timeline. iOS greys out the skip buttons unless there's a normal timeline.
+    private var timebase: CMTimebase?
     private var lastState: ZwiftlessActivityAttributes.ContentState?
     private var lastDraw = Date.distantPast
 
@@ -40,6 +44,13 @@ final class StatsWindow: NSObject, ObservableObject {
         super.init()
         displayLayer.videoGravity = .resizeAspect
         displayLayer.backgroundColor = UIColor.black.cgColor
+        CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(),
+                                        timebaseOut: &timebase)
+        if let timebase {
+            CMTimebaseSetTime(timebase, time: CMTime(value: 0, timescale: 600))
+            CMTimebaseSetRate(timebase, rate: 1)
+            displayLayer.controlTimebase = timebase
+        }
     }
 
     // MARK: Lifecycle
@@ -57,7 +68,6 @@ final class StatsWindow: NSObject, ObservableObject {
             )
             let controller = AVPictureInPictureController(contentSource: source)
             controller.delegate = self
-            controller.requiresLinearPlayback = true    // hides the skip buttons
             possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] _, change in
                 let possible = change.newValue ?? false
                 DispatchQueue.main.async { self?.isPossible = possible }
@@ -71,22 +81,38 @@ final class StatsWindow: NSObject, ObservableObject {
         switch phase {
         case .active:
             onScreen = true
+            isFrontmost = true
             activateAudio()
             draw(force: true)
             // Back in Zwiftless, so the floating copy isn't needed.
-            if wasInBackground { stop() }
-            wasInBackground = false
+            if openedForLeaving { stop() }
+        case .inactive:
+            // On the way out of the app. This is the last moment iOS accepts a request to open the window,
+            // so ask now as well as relying on its own automatic start.
+            if isFrontmost { openForLeaving() }
+            isFrontmost = false
         case .background:
+            isFrontmost = false
             onScreen = false
-            wasInBackground = true
-        default:
+            openedForLeaving = true
+        @unknown default:
             break
         }
         updateAutoStart()
     }
 
+    private func openForLeaving() {
+        guard autoEnabled, RideTracker.shared.state != .idle, !isFloating, let pip else { return }
+        openedForLeaving = true
+        draw(force: true)
+        MainActor.assumeIsolated {
+            if pip.isPictureInPicturePossible { pip.startPictureInPicture() }
+        }
+    }
+
     func start() {
         guard let pip else { return }
+        openedForLeaving = false
         activateAudio()
         draw(force: true)
         guard isPossible else {
@@ -124,6 +150,10 @@ final class StatsWindow: NSObject, ObservableObject {
 
     // MARK: Drawing
 
+    private var currentTime: CMTime {
+        timebase.map { CMTimebaseGetTime($0) } ?? CMClockGetTime(CMClockGetHostTimeClock())
+    }
+
     func refresh(urgent: Bool) {
         updateAutoStart()
         guard isFloating || onScreen else { return }
@@ -137,7 +167,7 @@ final class StatsWindow: NSObject, ObservableObject {
         guard force || state != lastState || now.timeIntervalSince(lastDraw) > 5 else { return }
         lastState = state
         lastDraw = now
-        guard let frame = StatsFrame.sampleBuffer(for: state) else { return }
+        guard let frame = StatsFrame.sampleBuffer(for: state, at: currentTime) else { return }
         if displayLayer.status == .failed || displayLayer.requiresFlushToResumeDecoding {
             displayLayer.flush()
         }
@@ -153,8 +183,15 @@ extension StatsWindow: AVPictureInPictureControllerDelegate {
         draw(force: true)
     }
 
+    func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        BikeController.shared.addLog("Floating window opened")
+        // Came straight back (Control Center, say) before it had finished opening.
+        if openedForLeaving && isFrontmost { stop() }
+    }
+
     func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
         isFloating = false
+        openedForLeaving = false
         BikeController.shared.addLog("Floating window closed")
     }
 
@@ -182,7 +219,9 @@ extension StatsWindow: AVPictureInPictureSampleBufferPlaybackDelegate {
     }
 
     func pictureInPictureControllerTimeRangeForPlayback(_ controller: AVPictureInPictureController) -> CMTimeRange {
-        CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
+        // A day-long timeline with "now" always in the middle, so both skip buttons stay available.
+        let half = CMTime(value: 12 * 3600, timescale: 1)
+        return CMTimeRange(start: CMTimeSubtract(currentTime, half), duration: CMTimeAdd(half, half))
     }
 
     func pictureInPictureControllerIsPlaybackPaused(_ controller: AVPictureInPictureController) -> Bool {
@@ -194,7 +233,12 @@ extension StatsWindow: AVPictureInPictureSampleBufferPlaybackDelegate {
 
     func pictureInPictureController(_ controller: AVPictureInPictureController, skipByInterval skipInterval: CMTime,
                                     completion completionHandler: @escaping () -> Void) {
-        completionHandler()
+        // Forward shifts harder, back shifts easier. This goes straight to the trainer, no Click needed.
+        let direction: Shift = skipInterval.seconds >= 0 ? .up : .down
+        DispatchQueue.main.async {
+            BikeController.shared.shift(direction)
+            completionHandler()
+        }
     }
 }
 
@@ -203,9 +247,9 @@ extension StatsWindow: AVPictureInPictureSampleBufferPlaybackDelegate {
 /// Draws the stats as one video frame. Text is large because the window is only about half a phone wide.
 enum StatsFrame {
     static let width = 800
-    static let height = 400
+    static let height = 450
 
-    static func sampleBuffer(for state: ZwiftlessActivityAttributes.ContentState) -> CMSampleBuffer? {
+    static func sampleBuffer(for state: ZwiftlessActivityAttributes.ContentState, at time: CMTime) -> CMSampleBuffer? {
         var created: CVPixelBuffer?
         let attributes: [String: Any] = [
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
@@ -240,7 +284,7 @@ enum StatsFrame {
         guard let format else { return nil }
         var timing = CMSampleTimingInfo(
             duration: .invalid,
-            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+            presentationTimeStamp: time,
             decodeTimeStamp: .invalid
         )
         var sample: CMSampleBuffer?
@@ -260,46 +304,66 @@ enum StatsFrame {
         return sample
     }
 
+    private static let orange = UIColor(Brand.orange)
+    private static let deep = UIColor(Brand.deep)
+
+    private static func pill(_ rect: CGRect, radius: CGFloat, color: UIColor) {
+        color.setFill()
+        UIBezierPath(roundedRect: rect, cornerRadius: radius).fill()
+    }
+
     private static func draw(_ state: ZwiftlessActivityAttributes.ContentState) {
         let dim = UIColor(white: 0.68, alpha: 1)
         UIColor(white: 0.07, alpha: 1).setFill()
         UIRectFill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        text("GEAR", in: CGRect(x: 30, y: 24, width: 230, height: 50), size: 40, color: dim, align: .center)
-        text("\(state.gear)", in: CGRect(x: 30, y: 66, width: 230, height: 210), size: 190,
-             weight: .bold, color: .systemOrange, align: .center)
-
-        text("\(state.power) W", in: CGRect(x: 290, y: 24, width: 480, height: 140), size: 128,
+        text("GEAR", in: CGRect(x: 30, y: 16, width: 230, height: 46), size: 38, color: dim, align: .center)
+        text("\(state.gear)", in: CGRect(x: 30, y: 54, width: 230, height: 190), size: 178,
+             weight: .bold, color: orange, align: .center)
+        text("\(state.power) W", in: CGRect(x: 290, y: 18, width: 480, height: 130), size: 124,
              weight: .bold, color: .white)
-        text("\(state.cadence) rpm", in: CGRect(x: 290, y: 184, width: 225, height: 76), size: 58, color: .white)
-        text("\(state.speedValue) \(state.speedUnit)", in: CGRect(x: 530, y: 184, width: 240, height: 76),
-             size: 58, color: .white, align: .right)
+        text("\(state.cadence) rpm", in: CGRect(x: 290, y: 160, width: 225, height: 72), size: 56, color: .white)
+        text("\(state.speedValue) \(state.speedUnit)", in: CGRect(x: 530, y: 160, width: 240, height: 72),
+             size: 56, color: .white, align: .right)
 
-        if let progress = state.routeProgress {
-            let track = CGRect(x: 30, y: 292, width: 740, height: 16)
-            UIColor(white: 0.28, alpha: 1).setFill()
-            UIBezierPath(roundedRect: track, cornerRadius: 8).fill()
-            var done = track
-            done.size.width = max(16, track.width * CGFloat(progress))
-            UIColor.systemOrange.setFill()
-            UIBezierPath(roundedRect: done, cornerRadius: 8).fill()
+        // Middle band: the hill now and the next change, or the ride so far.
+        let band = CGRect(x: 24, y: 256, width: 752, height: 92)
+        if !state.trainerConnected {
+            pill(band, radius: 20, color: deep)
+            text("Trainer disconnected", in: band.insetBy(dx: 20, dy: 0), size: 56, color: .white, align: .center)
+        } else if let nextGrade = state.nextGrade, let nextIn = state.nextIn {
+            let soon = state.nextSoon ?? false
+            text(Brand.grade(state.grade), in: CGRect(x: 30, y: 256, width: 190, height: 92), size: 56, color: .white)
+            let next = CGRect(x: 236, y: 256, width: 540, height: 92)
+            pill(next, radius: 20, color: soon ? deep : UIColor(white: 0.2, alpha: 1))
+            let arrow = (state.nextHarder ?? true) ? "▲ " : "▼ "
+            text(arrow + Brand.grade(nextGrade) + " in " + nextIn, in: next.insetBy(dx: 18, dy: 0), size: 56,
+                 weight: .bold, color: soon ? .white : orange, align: .center)
+        } else if state.routeProgress != nil {
+            text(Brand.grade(state.grade), in: CGRect(x: 30, y: 256, width: 190, height: 92), size: 56, color: .white)
+            text("Steady to the finish", in: CGRect(x: 236, y: 256, width: 534, height: 92), size: 52, color: dim, align: .right)
+        } else {
+            pill(band, radius: 20, color: UIColor(white: 0.2, alpha: 1))
+            text(state.grade == 0 ? "Flat road" : Brand.grade(state.grade) + " hill", in: band.insetBy(dx: 20, dy: 0),
+                 size: 56, color: orange, align: .center)
         }
 
-        let bottom = CGRect(x: 30, y: 318, width: 740, height: 68)
-        if !state.trainerConnected {
-            text("Trainer disconnected", in: bottom, size: 50, color: .systemOrange, align: .center)
-        } else if state.riding {
-            let left = CGRect(x: 30, y: 318, width: 270, height: 68)
-            let right = CGRect(x: 310, y: 318, width: 460, height: 68)
-            text(state.paused ? "Paused" : state.elapsed, in: left, size: 50,
-                 color: state.paused ? .systemOrange : .white)
-            var detail = state.distance
-            if let remaining = state.remaining {
-                detail = String(format: "%+.1f%%", state.grade) + " · " + remaining
-            }
-            text(detail, in: right, size: 50, color: dim, align: .right)
+        if let progress = state.routeProgress {
+            let track = CGRect(x: 30, y: 362, width: 740, height: 14)
+            pill(track, radius: 7, color: UIColor(white: 0.28, alpha: 1))
+            var done = track
+            done.size.width = max(14, track.width * CGFloat(progress))
+            pill(done, radius: 7, color: orange)
+        }
+
+        let bottom = CGRect(x: 30, y: 380, width: 740, height: 62)
+        if state.riding {
+            text(state.paused ? "Paused" : state.elapsed, in: CGRect(x: 30, y: 380, width: 350, height: 62), size: 46,
+                 color: state.paused ? orange : .white)
+            text(state.remaining ?? state.distance, in: CGRect(x: 390, y: 380, width: 380, height: 62), size: 46,
+                 color: dim, align: .right)
         } else {
-            text("Not recording", in: bottom, size: 50, color: dim, align: .center)
+            text("Not recording", in: bottom, size: 46, color: dim, align: .center)
         }
     }
 
@@ -325,10 +389,10 @@ enum StatsFrame {
     }
 }
 
-// MARK: - Main screen card
+// MARK: - Source view
 
 /// Hosts the video layer. The system copies this view's picture into the floating window.
-private struct StatsPreview: UIViewRepresentable {
+struct StatsSource: UIViewRepresentable {
     final class Host: UIView {
         override func layoutSubviews() {
             super.layoutSubviews()
@@ -347,38 +411,10 @@ private struct StatsPreview: UIViewRepresentable {
     func makeUIView(context: Context) -> Host {
         let host = Host()
         host.clipsToBounds = true
+        host.isUserInteractionEnabled = false
         host.layer.addSublayer(StatsWindow.shared.displayLayer)
         return host
     }
 
     func updateUIView(_ host: Host, context: Context) {}
-}
-
-struct FloatingStatsCard: View {
-    @EnvironmentObject var floating: StatsWindow
-
-    var body: some View {
-        if floating.isSupported {
-            HStack(spacing: 14) {
-                StatsPreview()
-                    .frame(width: 150, height: 75)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Floating stats").font(.headline)
-                    Button {
-                        if floating.isFloating { floating.stop() } else { floating.start() }
-                    } label: {
-                        Label(floating.isFloating ? "Close" : "Float",
-                              systemImage: floating.isFloating ? "pip.exit" : "pip.enter")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!floating.isFloating && !floating.isPossible)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding()
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        }
-    }
 }
